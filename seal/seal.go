@@ -28,9 +28,14 @@ type Channel int
 
 const (
 	// ChannelHPKE is EHBP: the X25519 HPKE key (crypto_material item "hpke").
+	// The seal is classical, not post-quantum: EHBP v0.6.0 and the v3 key
+	// formats define only DHKEM(X25519), so a hybrid KEM such as
+	// MLKEM768-X25519 needs a new upstream suite and key format first.
 	ChannelHPKE Channel = iota
 	// ChannelTLS is SPKI pinning for native clients connecting directly: the
-	// SHA-256 of the TLS leaf's SubjectPublicKeyInfo (item "tls").
+	// SHA-256 of the TLS leaf's SubjectPublicKeyInfo (item "tls"). Use it
+	// with PinnedTLSConfig, which also requires the hybrid key exchange
+	// X25519MLKEM768.
 	ChannelTLS
 )
 

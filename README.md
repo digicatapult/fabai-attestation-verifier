@@ -25,24 +25,44 @@ gateway, or confidential VM.
 ## Architecture
 
 ```mermaid
-flowchart TD
-    subgraph device[User device or kiosk]
-        browser[Browser-based app] --> wasm[JavaScript wrapper and WASM]
-        native[Native Go GUI or TUI] --> go[seal Go package]
-        wasm --> check[Attestation check]
-        go --> check
-        check --> result{All three checks pass?}
-        result -->|Yes: decision and one-time key| seal[Host app seals the prompt]
-        result -->|No: refused| block[Host app sends nothing]
+flowchart LR
+    subgraph device[User device or kiosk: trusted]
+        app[Host app: browser or native Go]
+        verifier["Seal check: WASM bundle or seal package"]
+        trust[Verified allowlist and pinned AMD roots] --> verifier
+        ehbp["Host app's EHBP client"]
+        app -->|"1: check() before each send"| verifier
+        verifier -->|"4: result and one-time HPKE key, returned in-process"| app
+        app -->|"5: only if permitted, prompt and key"| ehbp
     end
-
-    allowlist[Signed FabAI allowlist] --> check
-    roots[Pinned AMD roots] --> check
-    check -->|Fresh nonce| endpoint[Gateway relay or replica attestation endpoint]
-    endpoint -->|Attestation document and collateral| check
-    seal -->|Sealed request| gateway[Gateway or direct connection]
-    gateway --> cvm[Confidential VM]
+    subgraph host[Host: untrusted]
+        gateway["Gateway: the device's TLS ends here"]
+        subgraph cvm[Confidential VM]
+            shim["cvmimage shim: EHBP ends here"]
+            model[Inference server]
+        end
+    end
+    verifier -->|"2: fresh nonce"| gateway
+    gateway -->|"attestation relay, enclave="| shim
+    shim -->|"3: v3 document and collateral"| verifier
+    ehbp -->|"6: HTTPS, EHBP-sealed body"| gateway
+    gateway -->|sealed body| shim
+    shim -->|plaintext| model
 ```
+
+The key never leaves the device. Either `seal.check()` in the browser, or
+`Checker.Check` in Go, return the result and the attested HPKE public key to
+the host app in the same process; nothing is sent to the network or the page
+by the verifier. The host app passes the key to its own EHBP client (`ehbp` in
+JavaScript, or a Go EHBP transport), which seals the request body on the
+device. The gateway terminates the device's TLS and sees only the method, URL,
+headers and sizes; the body stays sealed until the `cvmimage` shim inside the
+confidential VM opens it with the private key, which never leaves the VM.
+
+A ___native___ client connecting directly to a replica can use the X25519MLKEM768-only
+`ChannelTLS` option instead. The result carries the attested TLS key's pin, and
+`PinnedTLSConfig` checks it, so a hybrid post-quantum TLS connection itself ends
+in the shim. Any other CurveID is rejected.
 
 Both integration paths run the same Go verification logic locally on the
 user's device. A browser app calls it through the JavaScript and WASM wrapper;
@@ -180,10 +200,15 @@ if key, ok := result.SendKey(); ok {
   Run a new check, with a new nonce, for every request. Don't cache or share
   results, including between concurrent requests.
 - `Options.Channel = seal.ChannelTLS` returns the attested TLS SPKI pin
-  instead, for native clients connecting directly to a replica;
-  `seal.PinnedTLSConfig(pin, host)` builds a TLS config that checks it and
-  ignores the certificate's validity (a self-signed replica certificate
-  expires an hour after boot).
+  instead, for native clients connecting directly to a replica.
+  `seal.PinnedTLSConfig(pin, host)` builds a TLS config that requires TLS 1.3
+  with the hybrid post-quantum key exchange `X25519MLKEM768` and the pinned
+  key. It ignores the certificate's issuer and validity: a self-signed
+  replica certificate expires an hour after boot and isn't renewed. The TLS
+  1.3 handshake signature proves the server holds the pinned key. Go doesn't
+  let either end choose a TLS 1.3 cipher suite; `resp.TLS.CipherSuite`
+  records the one negotiated.
+- The HPKE key is classical X25519 (EHBP's only suite), not post-quantum.
 - `Check` uses the system clock. Nothing in the API sets the clock, the AMD
   roots or the allowlist signer.
 - `CheckDocument` checks a saved document against the nonce it was requested

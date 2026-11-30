@@ -5,6 +5,7 @@ package sealtest_test
 import (
 	"bytes"
 	"context"
+	"crypto/hpke"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json/v2"
@@ -123,8 +124,22 @@ func TestUntrustedRoot(t *testing.T) {
 	}
 }
 
-func TestHPKEKeyLength(t *testing.T) {
-	if _, err := sealtest.NewReplica(hpkeKey[:31]); err == nil {
-		t.Error("NewReplica accepted a 31-byte HPKE key")
+// TestHPKEKeyInvalid refuses keys that aren't for EHBP's DHKEM(X25519),
+// including a post-quantum MLKEM768-X25519 key, which no v3 key format
+// carries yet.
+func TestHPKEKeyInvalid(t *testing.T) {
+	xwing, err := hpke.MLKEM768X25519().GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, key := range map[string][]byte{
+		"empty":          nil,
+		"31 bytes":       hpkeKey[:31],
+		"33 bytes":       append(bytes.Clone(hpkeKey), 0),
+		"MLKEM768X25519": xwing.PublicKey().Bytes(),
+	} {
+		if _, err := sealtest.NewReplica(key); err == nil {
+			t.Errorf("NewReplica accepted a %s HPKE key", name)
+		}
 	}
 }

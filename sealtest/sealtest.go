@@ -10,6 +10,8 @@
 package sealtest
 
 import (
+	"crypto/ecdh"
+	"crypto/hpke"
 	"encoding/json/v2"
 	"fmt"
 
@@ -27,14 +29,18 @@ type Replica struct {
 	live *synth.Live
 }
 
-// NewReplica returns a Replica whose documents carry hpkeKey, a 32-byte
-// X25519 public key, as their HPKE key. A test server that holds the matching
-// private key can then open requests sealed to it.
+// NewReplica returns a Replica whose documents carry hpkeKey as their HPKE
+// key. hpkeKey must be a public key for EHBP's KEM, DHKEM(X25519), the only
+// one a v3 "hpke" item can carry; a key for another KEM, such as the
+// post-quantum MLKEM768-X25519, is refused until a v3 key format exists for
+// it. A test server that holds the matching private key can then open
+// requests sealed to it.
 func NewReplica(hpkeKey []byte) (*Replica, error) {
-	if len(hpkeKey) != 32 {
-		return nil, fmt.Errorf("HPKE key is %d bytes, want 32", len(hpkeKey))
+	key, err := hpke.DHKEM(ecdh.X25519()).NewPublicKey(hpkeKey)
+	if err != nil {
+		return nil, fmt.Errorf("HPKE key isn't a DHKEM(X25519) public key: %w", err)
 	}
-	live, err := synth.NewLiveWithHPKEKey([32]byte(hpkeKey))
+	live, err := synth.NewLiveWithHPKEKey([32]byte(key.Bytes()))
 	if err != nil {
 		return nil, err
 	}
