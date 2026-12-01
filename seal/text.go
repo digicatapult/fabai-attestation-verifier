@@ -17,6 +17,10 @@ var statusSuffix = map[Status]string{
 	NotChecked: ": not checked",
 }
 
+// noGPUText replaces the GPU tick's pass text when the matched entry expects
+// no GPU.
+const noGPUText = "no GPU expected on this server"
+
 func tickText(name TickName, status Status) string {
 	return tickLabels[name] + statusSuffix[status]
 }

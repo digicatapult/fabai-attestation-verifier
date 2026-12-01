@@ -173,6 +173,22 @@ type Report struct {
 	ChipID      [abi.ChipIDSize]byte
 	// VLEK signs with the VLEK instead of the VCEK.
 	VLEK bool
+	// VMPL is the VMPL the report was requested at.
+	VMPL uint32
+	// LaunchTCB and CommittedTCB, if zero, are ReportedTCB.
+	LaunchTCB, CommittedTCB uint64
+	// NoAliasCheck leaves PLATFORM_INFO's ALIAS_CHECK_COMPLETE bit clear.
+	NoAliasCheck bool
+}
+
+// platformInfoAliasCheckComplete is PLATFORM_INFO's ALIAS_CHECK_COMPLETE bit.
+const platformInfoAliasCheckComplete = 1 << 5
+
+func orReported(tcb, reported uint64) uint64 {
+	if tcb == 0 {
+		return reported
+	}
+	return tcb
 }
 
 // Sign builds a version-5 Turin report carrying reportData and signs it.
@@ -182,14 +198,20 @@ func (c *Chain) Sign(r Report, reportData [64]byte) ([]byte, error) {
 	if r.VLEK {
 		signerInfo.SigningKey = abi.VlekReportSigner
 	}
+	var platformInfo uint64 = platformInfoAliasCheckComplete
+	if r.NoAliasCheck {
+		platformInfo = 0
+	}
 	proto := &spb.Report{
 		Version:         abi.ReportVersion5,
 		GuestSvn:        1,
 		Policy:          abi.SnpPolicyToBytes(r.Policy),
 		FamilyId:        make([]byte, abi.FamilyIDSize),
 		ImageId:         make([]byte, abi.ImageIDSize),
+		Vmpl:            r.VMPL,
 		SignatureAlgo:   abi.SignEcdsaP384Sha384,
 		CurrentTcb:      r.ReportedTCB,
+		PlatformInfo:    platformInfo,
 		SignerInfo:      abi.ComposeSignerInfo(signerInfo),
 		ReportData:      reportData[:],
 		Measurement:     r.Measurement[:],
@@ -201,8 +223,8 @@ func (c *Chain) Sign(r Report, reportData [64]byte) ([]byte, error) {
 		ReportedTcb:     r.ReportedTCB,
 		Cpuid1EaxFms:    abi.MaskedCpuid1EaxFromSevProduct(product),
 		ChipId:          r.ChipID[:],
-		CommittedTcb:    r.ReportedTCB,
-		LaunchTcb:       r.ReportedTCB,
+		CommittedTcb:    orReported(r.CommittedTCB, r.ReportedTCB),
+		LaunchTcb:       orReported(r.LaunchTCB, r.ReportedTCB),
 		CurrentMajor:    1,
 		CurrentMinor:    58,
 		CommittedMajor:  1,

@@ -13,8 +13,9 @@ import (
 
 // Match finds the entry an authenticated report satisfies (Verifier match):
 // an active entry with the report's MEASUREMENT, HOST_DATA, a guest policy
-// within the entry's constraints, and REPORTED_TCB at least the entry's
-// minimum. On failure, nearest is the entry that came closest, or nil.
+// within the entry's constraints, and REPORTED_TCB and LAUNCH_TCB at least
+// the entry's minimum. On failure, nearest is the entry that came closest,
+// or nil.
 func (l *List) Match(r *amd.Report) (matched *Entry, err error) {
 	measurement := r.Proto.GetMeasurement()
 	var nearest *Entry

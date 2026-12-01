@@ -4,6 +4,7 @@ package vectors_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/digicatapult/fabai-attestation-verifier/internal/sealtest"
@@ -22,6 +23,29 @@ func TestVectors(t *testing.T) {
 	for _, v := range vectors {
 		t.Run(v.Name, func(t *testing.T) { checkVector(t, v) })
 	}
+}
+
+// TestNoGPUEntryText runs the captured Tinfoil router vector, whose entry
+// expects no GPU: its GPU tick passes without claiming a GPU.
+func TestNoGPUEntryText(t *testing.T) {
+	vectors, err := sealtest.Load(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range vectors {
+		if v.Name != "captured-tinfoil-router-genoa" {
+			continue
+		}
+		result, err := v.Run(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if gpu := result.Ticks.GPU; gpu.Status != "pass" || strings.Contains(gpu.Text, "NVIDIA") {
+			t.Errorf("GPU tick %+v", gpu)
+		}
+		return
+	}
+	t.Fatal("captured-tinfoil-router-genoa not found")
 }
 
 func checkVector(t *testing.T, v *sealtest.Vector) {

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/digicatapult/fabai-attestation-verifier/internal/allowlist"
+	"github.com/digicatapult/fabai-attestation-verifier/internal/fetch"
 	"github.com/digicatapult/fabai-attestation-verifier/seal"
 )
 
@@ -103,8 +104,8 @@ func check(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return exitUsage
 		}
 		nonce, err := hex.DecodeString(a.nonce)
-		if err != nil || len(nonce) != 32 {
-			fmt.Fprintln(stderr, "fabai-seal check: --nonce must be 64 hex characters")
+		if err != nil || len(nonce) != fetch.NonceSize {
+			fmt.Fprintf(stderr, "fabai-seal check: --nonce must be %d hex characters\n", 2*fetch.NonceSize)
 			return exitUsage
 		}
 		result = checker.CheckDocument(ctx, doc, nonce)

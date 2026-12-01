@@ -16,9 +16,9 @@ import (
 //
 //  2. parse and bind; 3. authenticate the report. A failure in either
 //     fails the hardware tick and leaves software and GPU not checked.
-//  4. platform: a verified allowlist, and REPORTED_TCB at least its
-//     platform minimum. A failure fails the hardware tick, but a low TCB
-//     doesn't stop step 5.
+//  4. platform: a verified allowlist, and REPORTED_TCB and LAUNCH_TCB at
+//     least its platform minimum. A failure fails the hardware tick, but a
+//     low TCB doesn't stop step 5.
 //  5. software: the allowlist match and the channel key.
 //  6. GPU, only if the software tick passed.
 func (c *Checker) evaluate(ctx context.Context, doc, nonce []byte, now time.Time) *Result {
@@ -83,11 +83,13 @@ func (c *Checker) evaluate(ctx context.Context, doc, nonce []byte, now time.Time
 	r.Detail.EntryMatched = true
 	r.EntryID = entry.ID
 
-	if err := gpu.Check(items, nonce, gpuExpectation(entry)); err != nil {
+	want := gpuExpectation(entry)
+	if err := gpu.Check(items, nonce, want); err != nil {
 		r.fail(GPU, err)
 		return r
 	}
 	r.pass(GPU)
+	r.noGPUExpected = want.Count == 0
 	r.pendingKey = key
 	return r
 }

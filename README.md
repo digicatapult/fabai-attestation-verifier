@@ -107,8 +107,9 @@ For every protected send, the verifier:
    recomputes `REPORT_DATA` from the nonce and document sections
 3. authenticates the SEV-SNP report offline, including its VCEK, ASK, and
    pinned AMD root chain; the AMD certificate revocation list (CRL); the report
-   signature; the chip ID; the trusted computing base (TCB); and the
-   `REPORT_DATA` binding
+   signature; the chip ID; the trusted computing base (TCB); the
+   `REPORT_DATA` binding; and the report's VMPL, committed firmware and
+   platform mitigations
 4. matches the report against FabAI's signed allowlist
 5. checks the GPU evidence, subject to the first-version limitation described
    in [Demonstrator security guarantees](#demonstrator-security-guarantees)
@@ -138,7 +139,14 @@ This check passes when:
   `REPORTED_TCB`
 - the document binds the report's `REPORT_DATA` to this check's nonce, with its
   upper half set to zero
-- a verified allowlist is loaded and `REPORTED_TCB` meets its platform minimum
+- the report was requested at VMPL 0, the guest's most privileged level
+- the firmware is committed: `COMMITTED_TCB` and the committed firmware
+  version equal the current ones, so the host can't roll the firmware back
+- `PLATFORM_INFO` reports a completed memory alias check, AMD's mitigation for
+  BadRAM ([AMD-SB-3015](https://www.amd.com/en/resources/product-security/bulletin/amd-sb-3015.html))
+- a verified allowlist is loaded, and `REPORTED_TCB` and `LAUNCH_TCB` meet its
+  platform minimum. `LAUNCH_TCB` is checked because a firmware update after
+  launch raises `REPORTED_TCB` but not the firmware the guest launched on.
 
 It does not prove anything about the software. It also proves only that the CRL
 has not expired according to the device's clock, not that it is the latest CRL
@@ -149,8 +157,8 @@ published by AMD.
 This check passes when an `active` allowlist entry matches the report's
 `MEASUREMENT` and `HOST_DATA`. The guest policy must meet the entry's
 constraints, with debugging and the migration agent disabled, and
-`REPORTED_TCB` must meet the entry's minimum. The document must also carry the
-channel key needed by the client.
+`REPORTED_TCB` and `LAUNCH_TCB` must meet the entry's minimum. The document
+must also carry the channel key needed by the client.
 
 It proves that the measured software is approved by the allowlist, not that the
 software is free of bugs.
@@ -164,6 +172,8 @@ This check passes when the GPU evidence is bound into `REPORT_DATA` and has:
 - the entry's expected architecture, currently `BLACKWELL`
 - the nonce generated for this check
 
+For an entry whose `vmShape.gpus` is 0, the check passes only if the document
+has no device items, and the tick reads "no GPU expected on this server".
 **The verifier does not yet check the GPU's own Security Protocol and Data Model
 (SPDM) signature, NVIDIA certificate chain, or measurements.** This version
 trusts the measured guest to have collected the evidence. The experts view
@@ -172,9 +182,9 @@ states this limitation.
 The ticks depend on each other. If the report can't be authenticated, the
 software and GPU ticks are `not_checked`. If the software tick fails, the GPU
 tick is `not_checked`. A `not_checked` tick counts as a failure. A
-`REPORTED_TCB` below the platform minimum fails the hardware tick, and also
-the software tick, because every entry's minimum is at least the platform
-minimum.
+`REPORTED_TCB` or `LAUNCH_TCB` below the platform minimum fails the hardware
+tick, and also the software tick, because every entry's minimum is at least
+the platform minimum.
 
 Each failed tick has a clear and stable reason code ([`reason/reason.go`](reason/reason.go)).
 
@@ -285,6 +295,13 @@ A JSON file, published as a release asset of
   evidence.
 
 Unknown or duplicate members are refused.
+
+Revoking an entry takes effect only for consumers that pick up the new list.
+Every list signed at any `vX.Y.Z` tag still verifies, and the list carries no
+sequence number or expiry, so an older list stays valid wherever it is still
+used. That includes a cached list or an older kiosk WASM bundle that embeds
+one. After a revocation, every consumer must rebuild or reload with the new
+list, and kiosks must update their pinned bundle digest.
 
 ## Conformance vectors
 

@@ -54,6 +54,9 @@ type Result struct {
 	key *onceKey
 	// pendingKey holds the channel key until finish decides.
 	pendingKey []byte
+	// noGPUExpected marks a GPU tick that passed because the matched entry
+	// expects no GPU, so its text doesn't claim one.
+	noGPUExpected bool
 }
 
 type onceKey struct {
@@ -122,6 +125,9 @@ func (r *Result) finish(key []byte) {
 	for _, name := range []TickName{Hardware, Software, GPU} {
 		t := r.tick(name)
 		t.Text = tickText(name, t.Status)
+	}
+	if r.noGPUExpected && r.Ticks.GPU.Status == Pass {
+		r.Ticks.GPU.Text = noGPUText
 	}
 	r.Message = message(r)
 }

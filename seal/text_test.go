@@ -19,7 +19,7 @@ var avoidWords = []string{
 var hexString = regexp.MustCompile(`(?i)\b(0x)?[0-9a-f]{6,}\b`)
 
 func mainScreenTexts() []string {
-	texts := []string{messageSent, messageUnreachable, messageHardware, messageListUnchecked, messageSoftware, messageGPU, messageUnfinished}
+	texts := []string{messageSent, messageUnreachable, messageHardware, messageListUnchecked, messageSoftware, messageGPU, messageUnfinished, noGPUText}
 	for _, name := range []TickName{Hardware, Software, GPU} {
 		for _, status := range []Status{Pass, Fail, NotChecked} {
 			texts = append(texts, tickText(name, status))
@@ -90,5 +90,27 @@ func TestNotCheckedCountsAsFailure(t *testing.T) {
 	r.finish([]byte("key"))
 	if r.Permitted {
 		t.Error("a not_checked GPU tick permitted sending")
+	}
+}
+
+func TestGPUTextWhenNoneExpected(t *testing.T) {
+	r := newResult()
+	r.pass(Hardware)
+	r.pass(Software)
+	r.pass(GPU)
+	r.noGPUExpected = true
+	r.finish([]byte("key"))
+	if !r.Permitted || r.Ticks.GPU.Status != Pass || r.Ticks.GPU.Text != noGPUText {
+		t.Errorf("permitted %v, GPU tick %+v", r.Permitted, r.Ticks.GPU)
+	}
+
+	failed := newResult()
+	failed.pass(Hardware)
+	failed.pass(Software)
+	failed.fail(GPU, reason.Errorf(reason.GPUCount, "two GPUs"))
+	failed.noGPUExpected = true
+	failed.finish([]byte("key"))
+	if failed.Ticks.GPU.Text != tickText(GPU, Fail) {
+		t.Errorf("a failed GPU tick reads %q", failed.Ticks.GPU.Text)
 	}
 }

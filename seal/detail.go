@@ -37,16 +37,20 @@ type Detail struct {
 
 // ReportDetail is the SNP report's fields, whether or not it authenticated.
 type ReportDetail struct {
-	Version     uint32       `json:"version"`
-	Product     string       `json:"product,omitempty"`
-	Measurement string       `json:"measurement"`
-	Policy      PolicyDetail `json:"policy"`
-	ReportedTCB string       `json:"reportedTcb"`
-	TCB         *amd.TCB     `json:"tcb,omitempty"`
-	ChipID      string       `json:"chipId"`
-	HostData    string       `json:"hostData"`
-	ReportData  string       `json:"reportData"`
-	VMPL        uint32       `json:"vmpl"`
+	Version      uint32       `json:"version"`
+	Product      string       `json:"product,omitempty"`
+	Measurement  string       `json:"measurement"`
+	Policy       PolicyDetail `json:"policy"`
+	ReportedTCB  string       `json:"reportedTcb"`
+	TCB          *amd.TCB     `json:"tcb,omitempty"`
+	LaunchTCB    string       `json:"launchTcb"`
+	CurrentTCB   string       `json:"currentTcb"`
+	CommittedTCB string       `json:"committedTcb"`
+	PlatformInfo string       `json:"platformInfo"`
+	ChipID       string       `json:"chipId"`
+	HostData     string       `json:"hostData"`
+	ReportData   string       `json:"reportData"`
+	VMPL         uint32       `json:"vmpl"`
 }
 
 // PolicyDetail is the guest policy, raw and decoded.
@@ -80,16 +84,20 @@ type CRLDetail struct {
 func reportDetail(r *amd.Report) *ReportDetail {
 	p := r.Proto
 	d := &ReportDetail{
-		Version:     p.GetVersion(),
-		Product:     r.Product,
-		Measurement: hex.EncodeToString(p.GetMeasurement()),
-		ReportedTCB: fmt.Sprintf("%#016x", p.GetReportedTcb()),
-		TCB:         r.ReportedTCB,
-		ChipID:      hex.EncodeToString(p.GetChipId()),
-		HostData:    hex.EncodeToString(p.GetHostData()),
-		ReportData:  hex.EncodeToString(p.GetReportData()),
-		VMPL:        p.GetVmpl(),
-		Policy:      PolicyDetail{Raw: fmt.Sprintf("%#x", p.GetPolicy())},
+		Version:      p.GetVersion(),
+		Product:      r.Product,
+		Measurement:  hex.EncodeToString(p.GetMeasurement()),
+		ReportedTCB:  fmt.Sprintf("%#016x", p.GetReportedTcb()),
+		TCB:          r.ReportedTCB,
+		LaunchTCB:    fmt.Sprintf("%#016x", p.GetLaunchTcb()),
+		CurrentTCB:   fmt.Sprintf("%#016x", p.GetCurrentTcb()),
+		CommittedTCB: fmt.Sprintf("%#016x", p.GetCommittedTcb()),
+		PlatformInfo: fmt.Sprintf("%#x", p.GetPlatformInfo()),
+		ChipID:       hex.EncodeToString(p.GetChipId()),
+		HostData:     hex.EncodeToString(p.GetHostData()),
+		ReportData:   hex.EncodeToString(p.GetReportData()),
+		VMPL:         p.GetVmpl(),
+		Policy:       PolicyDetail{Raw: fmt.Sprintf("%#x", p.GetPolicy())},
 	}
 	if policy, err := abi.ParseSnpPolicy(p.GetPolicy()); err == nil {
 		d.Policy.Debug = policy.Debug

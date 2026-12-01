@@ -29,9 +29,11 @@ main() {
     return 1
   fi
 
+  # Every build starts from the committed, empty list, so a list left by an
+  # interrupted build or committed by mistake is never embedded unverified.
+  [[ ! -s "$embedded" ]] || { printf 'build-wasm: %s is not empty\n' "$embedded" >&2; return 1; }
   if [[ -n "$allowlist" ]]; then
     [[ -n "$bundle" ]] || { printf 'build-wasm: an allowlist needs its Sigstore bundle\n' >&2; return 2; }
-    [[ ! -s "$embedded" ]] || { printf 'build-wasm: %s is not empty\n' "$embedded" >&2; return 1; }
     allowlist="$(realpath "$allowlist")" bundle="$(realpath "$bundle")"
     trap empty_embedded EXIT
     (cd "$root" && go run ./cmd/fabai-seal allowlist verify --allowlist "$allowlist" --bundle "$bundle" --out "$embedded")

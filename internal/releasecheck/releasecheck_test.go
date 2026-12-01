@@ -53,3 +53,16 @@ func TestReleaseBuildsHaveNoSealtestHook(t *testing.T) {
 		t.Error("the sealtest WASM build doesn't contain the marker; the check above proves nothing")
 	}
 }
+
+// TestCommittedWASMAllowlistIsEmpty keeps the release WASM free of an
+// allowlist: the release workflow builds without one, so anything in this
+// file would be embedded without its Sigstore bundle having been checked.
+func TestCommittedWASMAllowlistIsEmpty(t *testing.T) {
+	data, err := os.ReadFile("../../cmd/fabai-seal-wasm/allowlist.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data) != 0 {
+		t.Errorf("cmd/fabai-seal-wasm/allowlist.json has %d bytes; only scripts/build-wasm.sh may fill it, during a build", len(data))
+	}
+}

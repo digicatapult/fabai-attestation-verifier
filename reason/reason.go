@@ -27,14 +27,17 @@ const (
 
 // Authenticate (step 3).
 const (
-	CollateralMissing Code = "collateral_missing"
-	ChainInvalid      Code = "chain_invalid"
-	CRLMissing        Code = "crl_missing"
-	CRLExpired        Code = "crl_expired"
-	Revoked           Code = "revoked"
-	SignatureInvalid  Code = "signature_invalid"
-	VCEKMismatch      Code = "vcek_mismatch"
-	VLEKRefused       Code = "vlek_refused"
+	CollateralMissing    Code = "collateral_missing"
+	ChainInvalid         Code = "chain_invalid"
+	CRLMissing           Code = "crl_missing"
+	CRLExpired           Code = "crl_expired"
+	Revoked              Code = "revoked"
+	SignatureInvalid     Code = "signature_invalid"
+	VCEKMismatch         Code = "vcek_mismatch"
+	VLEKRefused          Code = "vlek_refused"
+	VMPLRejected         Code = "vmpl_rejected"
+	ProvisionalFirmware  Code = "provisional_firmware"
+	PlatformInfoRejected Code = "platform_info_rejected"
 )
 
 // Platform (step 4).

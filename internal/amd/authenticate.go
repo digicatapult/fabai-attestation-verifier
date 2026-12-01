@@ -1,7 +1,7 @@
 // Package amd authenticates an SEV-SNP report offline: the report signature,
 // VCEK → ASK → pinned ARK, the CRL from the collateral, the VCEK's
-// extensions against the report, and the REPORT_DATA binding: the hardware
-// tick.
+// extensions against the report, the REPORT_DATA binding, and the VMPL,
+// firmware and platform fields: the hardware tick.
 package amd
 
 import (
@@ -44,8 +44,10 @@ type Report struct {
 	Proto *spb.Report
 	// Product is the product line, or "" if the report doesn't name one.
 	Product string
-	// ReportedTCB is nil if the product's TCB layout is unknown.
+	// ReportedTCB and LaunchTCB are nil if the product's TCB layout is
+	// unknown.
 	ReportedTCB *TCB
+	LaunchTCB   *TCB
 }
 
 // Chain describes the certificates for the experts view.
@@ -66,14 +68,18 @@ func ParseReport(raw []byte) (*Report, error) {
 		if tcb, err := DecodeTCB(r.Product, proto.GetReportedTcb()); err == nil {
 			r.ReportedTCB = &tcb
 		}
+		if tcb, err := DecodeTCB(r.Product, proto.GetLaunchTcb()); err == nil {
+			r.LaunchTCB = &tcb
+		}
 	}
 	return r, nil
 }
 
 // Authenticate checks that r was signed by a genuine AMD VCEK that chains to
-// a pinned ARK, isn't revoked, matches the report's chip and TCB, and that
-// the report binds in.ReportData. The chain is returned as far as it was
-// parsed, for the experts view, even on failure.
+// a pinned ARK, isn't revoked, matches the report's chip and TCB, that the
+// report binds in.ReportData, and that its VMPL, firmware and platform
+// fields are acceptable (checkPlatform). The chain is returned as far as it
+// was parsed, for the experts view, even on failure.
 func Authenticate(ctx context.Context, r *Report, in Input, now time.Time) (*Chain, error) {
 	chain := &Chain{}
 	proto := r.Proto
@@ -135,7 +141,10 @@ func Authenticate(ctx context.Context, r *Report, in Input, now time.Time) (*Cha
 	if err := matchVCEK(r, vcek); err != nil {
 		return chain, err
 	}
-	return chain, checkReportData(proto.GetReportData(), in.ReportData)
+	if err := checkReportData(proto.GetReportData(), in.ReportData); err != nil {
+		return chain, err
+	}
+	return chain, checkPlatform(proto)
 }
 
 func parseCollateralCerts(in Input) (vcek, ask *x509.Certificate, err error) {
@@ -202,14 +211,21 @@ func checkReportData(got []byte, want [64]byte) error {
 	return nil
 }
 
-// AtLeast checks every REPORTED_TCB component against minimum. Errors carry
-// code and name the first component below it.
+// AtLeast checks every REPORTED_TCB and LAUNCH_TCB component against
+// minimum: a guest launched on firmware below it stays suspect after a
+// firmware update raises REPORTED_TCB. Errors carry code and name the first
+// component below it.
 func (r *Report) AtLeast(minimum TCB, code reason.Code, what string) error {
-	if r.ReportedTCB == nil {
-		return reason.Errorf(code, "REPORTED_TCB layout unknown for product %q", r.Product)
-	}
-	if ok, component := r.ReportedTCB.AtLeast(minimum); !ok {
-		return reason.Errorf(code, "REPORTED_TCB %s component is below the %s", component, what)
+	for _, tcb := range []struct {
+		name string
+		tcb  *TCB
+	}{{"REPORTED_TCB", r.ReportedTCB}, {"LAUNCH_TCB", r.LaunchTCB}} {
+		if tcb.tcb == nil {
+			return reason.Errorf(code, "%s layout unknown for product %q", tcb.name, r.Product)
+		}
+		if ok, component := tcb.tcb.AtLeast(minimum); !ok {
+			return reason.Errorf(code, "%s %s component is below the %s", tcb.name, component, what)
+		}
 	}
 	return nil
 }
